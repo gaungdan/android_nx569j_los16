@@ -1,0 +1,24 @@
+Fix kernel dtc build failure on GCC 10+ (Ubuntu 24.04 ships GCC 13, which
+defaults to -fno-common). dtc-lexer.lex.c_shipped and dtc-parser.tab.c_shipped
+both define `YYLTYPE yylloc;`, so linking scripts/dtc/dtc fails with:
+
+  scripts/dtc/dtc-parser.tab.o:(.bss+0x50): multiple definition of `yylloc';
+  scripts/dtc/dtc-lexer.lex.o:(.bss+0x0): first defined here
+
+Make the lexer reference the global defined by the parser (upstream kernel fix).
+
+Target file: kernel/nubia/msm8976/scripts/dtc/dtc-lexer.lex.c_shipped
+Apply with: patch -p1 -d kernel/nubia/msm8976 < patches/kernel-dtc-yylloc.patch
+(or just run scripts/apply_source_fixes.sh, which is idempotent)
+
+--- a/scripts/dtc/dtc-lexer.lex.c_shipped
++++ b/scripts/dtc/dtc-lexer.lex.c_shipped
+@@ -637,7 +637,7 @@
+ #include "srcpos.h"
+ #include "dtc-parser.tab.h"
+ 
+-YYLTYPE yylloc;
++extern YYLTYPE yylloc;
+ 
+ /* CAUTION: this will stop working if we ever use yyless() or yyunput() */
+ #define	YY_USER_ACTION \

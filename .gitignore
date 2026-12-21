@@ -1,0 +1,10 @@
+# 源码 / 构建产物（由脚本生成，不入库）
+ws/
+logs/
+backup/
+transfer/
+tools/jdk8/
+tools/py2root/
+*.log
+*.img
+*.zip

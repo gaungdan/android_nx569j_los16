@@ -1,0 +1,10 @@
+# WSL2 全局配置建议稿（由 nx569h_los16 工程生成）
+# 建议复制到 C:\Users\lixug\.wslconfig 后执行 wsl --shutdown 使其生效
+# 说明: memory=16GB  -> WSL 可用内存上限 16G (宿主机共 23.7G)
+#       swap=16GB    -> 交换文件 16G，物理文件位于 D:\nx569h_los16\swap.vhdx (不占 C 盘)
+#       networkingMode=mirrored -> 与当前保持一致，localhost 互通
+[wsl2]
+memory=16GB
+swap=16GB
+swapFile=D:\nx569h_los16\swap.vhdx
+networkingMode=mirrored

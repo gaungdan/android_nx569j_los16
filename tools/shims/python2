@@ -1,0 +1,12 @@
+#!/bin/sh
+# Python 2.7.17 (Ubuntu 18.04 bionic build) isolated runtime for LineageOS 16.0 build system.
+# The Android 9 build system and the prebuilt cross-gcc wrapper scripts still need Python 2,
+# which is no longer packaged on Ubuntu 24.04.
+# Paths are resolved relative to this script so the repo can live anywhere.
+SELF=$(readlink -f "$0" 2>/dev/null || echo "$0")
+SELF_DIR=$(CDPATH= cd -- "$(dirname -- "$SELF")" && pwd)
+ROOT="${NX569_ROOT:-$(CDPATH= cd -- "$SELF_DIR/../.." && pwd)}"
+PY2ROOT="$ROOT/tools/py2root"
+export PYTHONHOME="$PY2ROOT/usr"
+export LD_LIBRARY_PATH="$PY2ROOT/usr/lib/x86_64-linux-gnu:$PY2ROOT/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+exec "$PY2ROOT/usr/bin/python2.7" "$@"

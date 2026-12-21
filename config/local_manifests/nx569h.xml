@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <!-- Nubia Z17 mini (NX569J/NX569H, msm8976) device repos for LineageOS 16.0 -->
+  <remote name="highwaystar" fetch="https://github.com/HighwayStar" />
+
+  <project name="android_device_nubia_nx569j"
+           path="device/nubia/nx569j"
+           remote="highwaystar"
+           revision="lineage-16.0" />
+
+  <project name="android_kernel_nubia_msm8976"
+           path="kernel/nubia/msm8976"
+           remote="highwaystar"
+           revision="lineage-16.0" />
+
+  <project name="android_vendor_nubia"
+           path="vendor/nubia"
+           remote="highwaystar"
+           revision="lineage-16.0" />
+</manifest>
