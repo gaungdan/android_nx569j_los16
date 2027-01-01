@@ -53,11 +53,12 @@ android_nx569j_los16/
 │   ├── setup_toolchain.sh            # 一键准备工具链（apt 依赖、JDK8、Python2、libtinfo5、镜像配置...）
 │   ├── install_deps.sh               # 只装 apt 依赖 + ccache
 │   ├── sync_source.sh                # repo init + repo sync（LOS16 + nx569j 设备树）
-│   ├── apply_source_fixes.sh         # 内核 dtc / TWRP .find-ignore / webview LFS 修复（幂等）
+│   ├── apply_source_fixes.sh         # 内核 dtc / TWRP .find-ignore / webview LFS / privapp 白名单修复（幂等）
 │   ├── preflight.sh                  # 编译前自检（14 项）
 │   ├── build_nx569j.sh               # 编译主脚本（干净环境 + nice/ionice + 日志）
 │   ├── start_build.sh                # 自检 + tmux 后台启动编译
 │   ├── collect_outputs.sh            # 收集 zip/img 到 backup/out 并生成 md5/sha256
+│   ├── fix_ota_zip.py                # 把 lineage-*.zip 修成 TWRP 可直刷的 -twrp.zip（去断言 + 分区路径）
 │   ├── mount_ws.sh                   # [可选] WSL2 重新挂载 ext4 vhdx 工作区
 │   ├── env_check.sh                  # 快速环境检查
 │   ├── repair_broken_projects.sh     # 修复 repo sync 中断残留的损坏项目
@@ -89,7 +90,7 @@ bash scripts/setup_toolchain.sh
 # 2) 同步源码（约 709 个项目 / 141GB，耗时数小时，可中断后重跑）
 bash scripts/sync_source.sh 4
 
-# 3) 应用源码修复（内核 dtc、webview Git LFS、TWRP 目录 .find-ignore）
+# 3) 应用源码修复（内核 dtc、webview Git LFS、TWRP 目录 .find-ignore、设备树 privapp 白名单）
 bash scripts/apply_source_fixes.sh
 
 # 4) 编译前自检（必须全部 [ OK ]）
@@ -105,10 +106,14 @@ CCACHE_DIR=$PWD/ws/ccache ccache -s
 
 # 7) 编译成功后收集产物 + 校验
 bash scripts/collect_outputs.sh
+
+# 8) 生成 TWRP 可直接刷入的包（原版 zip 的断言/分区路径在 TWRP 下会失败，见 5.5）
+python3 scripts/fix_ota_zip.py backup/out/lineage-16.0-<日期>-UNOFFICIAL-nx569j.zip
 ```
 
 产物位置：`ws/out/target/product/nx569j/lineage-16.0-<日期>-UNOFFICIAL-nx569j.zip`，
-`collect_outputs.sh` 会复制到 `backup/out/` 并生成 `.md5` / `.sha256`。
+`collect_outputs.sh` 会复制到 `backup/out/` 并生成 `.md5` / `.sha256`；
+`fix_ota_zip.py` 会再生成 `...-twrp.zip`（及 `.md5` / `.sha256`），**TWRP 刷这个**。
 
 ### 使用独立 ext4 vhdx 作为工作区（可选，原构建机做法）
 
@@ -144,11 +149,12 @@ m -j4 bacon
 | `scripts/setup_toolchain.sh` | 幂等准备全部工具链：apt 依赖、locale、Python2.7、libtinfo5、JDK8、repo、git 镜像、ccache。可用 `SKIP_APT=1` 跳过 apt，`NX569_GH_PROXY` / `NX569_AOSP_MIRROR` 覆盖镜像 |
 | `scripts/install_deps.sh` | 只安装 apt 编译依赖并配置 ccache 50G |
 | `scripts/sync_source.sh [jobs]` | 在 `ws/` 执行 `repo init -u https://github.com/LineageOS/android.git -b lineage-16.0` + 放入本地 manifest + `repo sync` |
-| `scripts/apply_source_fixes.sh` | 幂等修复：内核 dtc `yylloc`、`ws/twrp/.find-ignore`、4 个架构 webview.apk 的 `git lfs pull` |
+| `scripts/apply_source_fixes.sh` | 幂等修复：内核 dtc `yylloc`、`ws/twrp/.find-ignore`、4 个架构 webview.apk 的 `git lfs pull`、设备树 privapp 白名单（补 `org.codeaurora.ims` + 改装到 system） |
 | `scripts/preflight.sh` | 14 项自检（工作区/空间/python/JDK8/libtinfo5/交叉 gcc/内核/设备树/vendor/dtc/webview/TWRP 标记/命令/ccache/lunch） |
 | `scripts/start_build.sh [jobs]` | 自检通过后在 tmux 会话 `los16` 里启动 `build_nx569j.sh` |
 | `scripts/build_nx569j.sh [jobs]` | 编译主脚本：清理 `LD_PRELOAD`/`LD_LIBRARY_PATH`/污染 PATH，设置 JDK8/ccache/TMPDIR/libtinfo5，`nice 19 + ionice idle` 执行 `m bacon`，日志写 `logs/build_*.log` |
 | `scripts/collect_outputs.sh` | 收集 `lineage-*.zip`、`boot.img`、`recovery.img`、`system.img` 到 `backup/out/` 并生成校验文件 |
+| `scripts/fix_ota_zip.py` | 把 `backup/out/lineage-*.zip` 修成 TWRP 可直刷的 `-twrp.zip`：删设备断言（TWRP 里 `ro.product.device=nx569j` 小写，大写 assert 会 E3004）、`/dev/block/bootdevice/by-name/`→`/dev/block/by-name/`（TWRP 无 bootdevice 目录，否则 E1001），并重算 md5/sha256 |
 | `scripts/env_check.sh` | 快速环境检查（不跑 lunch） |
 | `scripts/mount_ws.sh` | [可选] WSL2 重新挂载 ext4 vhdx 到 `ws/` |
 | `scripts/repair_broken_projects.sh [log]` | 根据 repo sync 日志清理损坏项目骨架后重试同步 |
@@ -208,6 +214,19 @@ m -j4 bacon
 | 27 | 不要用 `sudo` 跑编译（会让 `out/` 变成 root 属主，后续普通用户无法写入）；只有 `setup_toolchain.sh` 内部的 apt/locale/软链需要 sudo |
 | 28 | 编译中途失败直接重跑 `start_build.sh` 即可，ninja/ccache 会增量续编（实测最终增量续跑 13 分钟完成 OTA 打包） |
 
+### 5.5 真机刷入 / 首次开机类（NX569H + TWRP 3.7.0_9 实测，2027-01-01）
+
+编译成功不等于能开机；以下 4 条是真机实测（刷入 → 首次启动 → 联网）踩到并已修复的坑。
+
+| # | 现象 | 根因 | 解决 |
+|---|------|------|------|
+| 29 | TWRP 刷入 OTA zip 直接报 `E3004: This package is for device: NX569J,NX569H; this device is nx569j` | releasetools 生成的 assert 写死大写 `NX569J/NX569H`；而 TWRP 的 `default.prop` 里 `ro.product.device/ro.build.product=nx569j`（device tree 名，小写） | 用 `scripts/fix_ota_zip.py` 删掉 updater-script 的设备断言后重打包（TWRP 默认不校验 zip 签名，无需重新 signapk） |
+| 30 | 断言过了之后刷到一半报 `E1001: Failed to update system image`（`boot.img` 也写不进） | updater-script 的块设备路径是 `/dev/block/bootdevice/by-name/...`（fstab 写法）；TWRP 3.7.0_9（android-9 底座）不创建 `bootdevice` 符号链接，只有 `/dev/block/by-name/...` | 同上脚本把路径替换为 `/dev/block/by-name/`；或者把设备树 `rootdir/fstab.qcom` 统一改成 `by-name` 路径后重编 |
+| 31 | 首次开机卡在 LineageOS 开机动画无限循环（`logcat`: `FATAL EXCEPTION IN SYSTEM PROCESS: java.lang.IllegalStateException: Signature\|privileged permissions not in privapp-permissions whitelist: {com.quicinc.cne.CNEService…, org.codeaurora.ims…, com.qualcomm.qcrilmsgtunnel…, com.qti.dpmserviceapp…}`，每 ~5 秒重启一轮 system_server） | ① `device/nubia/nx569j/configs/privapp-permissions-qti.xml` 缺 `org.codeaurora.ims` 的三项权限（`READ_PRECISE_PHONE_STATE` / `INTERACT_ACROSS_USERS` / `SUBSTITUTE_NOTIFICATION_APP_NAME`）；② device.mk 把该 xml 装到 `$(TARGET_COPY_OUT_VENDOR)/etc/permissions/`，但 Android 9 `PermissionManagerService.hasPrivappWhitelistEntry()` 对非 vendor 包（这 4 个 app 在 `/system/priv-app`）**只查系统白名单**（`/system/etc/permissions`）——vendor 那份对 system 应用不生效，等于没写 | `apply_source_fixes.sh` 自动：给 qti xml 补 `org.codeaurora.ims`，并把 device.mk 里该 xml 的安装位置改到 `system/etc/permissions/`。已刷好的机器可以不重编：把修好的 xml 放进手机 `/system/etc/permissions/` 即可（TWRP 挂 system rw） |
+| 32 | 开机后 Wi-Fi 显示「已连接，但无法连接到互联网」，网页实际能上 | LineageOS 默认用 `connectivitycheck.gstatic.com/generate_204` 做系统级连通性检测，国内不可达 → 网络被判为未验证 | `settings put global captive_portal_use_https 0`，并把 `captive_portal_http_url` / `captive_portal_https_url` / `captive_portal_fallback_url` 都改成国内可达的 204 地址（如 `http://connectivitycheck.platform.hicloud.com/generate_204`），重连 Wi-Fi。存于设置库，重启仍在；恢复出厂需重设 |
+
+> 31 的临时绕过也可以在 ROM 的 `default.prop` 把 `ro.control_privapp_permissions=enforce` 改成 `log`，但正确修法是补全白名单并放对分区。
+
 ---
 
 ## 6. 已验证的完整构建记录
@@ -220,7 +239,7 @@ m -j4 bacon
   - SHA256 `9755523469e6010a3ed1fb944ed5091fca169eaf56e06ae4831ee9d4eb9bc829`
   - MD5 `b0322b18b59792b3e66ed52970703130`
   - zip 内包含 `system.new.dat.br`、`boot.img`、`system.transfer.list`、`META-INF` 签名，`unzip -t` 无错误
-- 刷入方式：用 TWRP 3.7.0_9 刷入 zip（NX569H 直接用，设备断言包含 NX569J/NX569H）
+- 刷入方式：用 TWRP 3.7.0_9 刷入 **`scripts/fix_ota_zip.py` 处理后的 `-twrp.zip`**（原版 zip 会被 TWRP 的断言大小写 / `bootdevice` 路径坑住，见 5.5 第 29、30 条）；首次刷入前先在 TWRP 里 Format Data
 
 ---
 
